@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kay IA">
+<meta name="theme-color" content="#ff7a00">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="manifest" href="/manifest.json">
+<title>Kay IA</title>
+<style>
+:root{--laranja:#ff7a00;--fundo:#fff3e6;--texto:#2a1400;--caixa:#fff}
+@media(prefers-color-scheme:dark){:root{--fundo:#1f1206;--texto:#ffe9d2;--caixa:#35200c}}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--fundo);color:var(--texto);font:16px/1.5 "Trebuchet MS",system-ui,sans-serif}
+header{background:var(--laranja);color:#2a1400;padding:calc(14px + env(safe-area-inset-top)) 18px 14px}
+h1{margin:0 0 8px;font-size:2rem}
+.linha{display:flex;gap:8px}
+input,textarea{flex:1;min-width:0;padding:10px 12px;border:2px solid var(--laranja);border-radius:10px;background:var(--caixa);color:var(--texto);font:inherit}
+button{padding:10px 16px;border:0;border-radius:10px;background:#2a1400;color:#fff;font:inherit;cursor:pointer}
+button:disabled{opacity:.5}
+a{color:inherit;font-weight:bold}
+#chat{flex:1;overflow:auto;padding:18px}
+.msg{max-width:720px;margin:0 0 12px;padding:10px 14px;border-radius:14px;background:var(--caixa);white-space:pre-wrap;overflow-wrap:anywhere}
+.eu{margin-left:auto;background:var(--laranja);color:#2a1400}
+pre{overflow:auto;font-size:13px}
+footer{padding:12px 18px calc(12px + env(safe-area-inset-bottom))}
+</style>
+<header>
+  <h1>Kay IA</h1>
+  <div class="linha"><input id="token" type="password" placeholder="Sua senha da Kay"><button id="ligar">Entrar</button></div>
+  <div id="info">Digite a senha para entrar</div>
+</header>
+<main id="chat"><div class="msg">Entre com sua senha e me diga o que adicionar. Exemplo: "cria um comando /dado que sorteia de 1 a 6".</div></main>
+<footer class="linha"><textarea id="texto" rows="2" placeholder="O que eu adiciono no bot?"></textarea><button id="enviar">Enviar</button></footer>
+<script>
+const $ = id => document.getElementById(id);
+const ler = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+let senha = ler('senha');
+async function api(url, body) {
+  const headers = { 'Content-Type': 'application/json', 'x-senha': encodeURIComponent(senha) };
+  const r = await fetch(url, body ? { method: 'POST', headers, body: JSON.stringify(body) } : { headers })
+    .catch(() => { throw new Error('Sem resposta do site. Espere 1 minuto e tente de novo.'); });
+  const j = await r.json().catch(() => ({ error: 'O site ainda está acordando. Tente de novo.' }));
+  if (!r.ok || j.error) throw new Error(j.error);
+  return j;
+}
+function mostrar(s) {
+  if (!s.online) { $('info').textContent = s.falha || 'Bot conectando, toque em Entrar em alguns segundos'; return; }
+  $('info').textContent = `${s.tag} online em ${s.servers} servidor(es). Comandos: ${s.commands.length}. `;
+  $('info').append(Object.assign(document.createElement('a'), { href: s.invite, target: '_blank', textContent: 'Convidar o bot' }));
+}
+async function atualizar(restaurar) {
+  let s = await api('/api/status');
+  let copia = [];
+  try { copia = JSON.parse(ler('copia') || '[]'); } catch {}
+  if (restaurar && !s.backup.length && copia.length) s = await api('/api/restore', { commands: copia });
+  guardar('copia', JSON.stringify(s.backup));
+  mostrar(s);
+}
+function msg(texto, classe = '') {
+  const d = Object.assign(document.createElement('div'), { className: 'msg ' + classe, textContent: texto });
+  $('chat').append(d); d.scrollIntoView();
+  return d;
+}
+const entrar = () => atualizar(true).catch(e => $('info').textContent = e.message);
+$('ligar').onclick = () => {
+  senha = $('token').value || senha; guardar('senha', senha); $('token').value = '';
+  entrar();
+};
+async function enviar() {
+  const text = $('texto').value.trim();
+  if (!text || $('enviar').disabled) return;
+  $('texto').value = ''; $('enviar').disabled = true;
+  msg(text, 'eu');
+  const d = msg('Pensando...');
+  try {
+    const r = await api('/api/chat', { text });
+    d.textContent = r.reply;
+    for (const c of r.added) {
+      const det = document.createElement('details'), sum = document.createElement('summary'), pre = document.createElement('pre');
+      sum.textContent = 'Salvo: /' + c.name; pre.textContent = c.code;
+      det.append(sum, pre); d.append(det);
+    }
+    if (r.removed.length) d.append('\nRemovido: ' + r.removed.join(', '));
+    await atualizar(false);
+  } catch (e) { d.textContent = 'Falhou: ' + e.message; }
+  $('enviar').disabled = false;
+}
+$('enviar').onclick = enviar;
+$('texto').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); } };
+if (senha) entrar();
+</script>
+</html>

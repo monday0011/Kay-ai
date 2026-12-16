@@ -1,0 +1,8 @@
+{
+  "name": "kay-ia",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "discord.js": "^14.16.0", "express": "^4.21.0" }
+}
